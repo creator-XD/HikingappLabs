@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<environment>
+    <dataDirectory>data</dataDirectory>
+
+    <equipmentCategory>Палатки</equipmentCategory>
+    <equipmentCategory>Горелки</equipmentCategory>
+    <equipmentCategory>Аптечки</equipmentCategory>
+
+    <difficultyLevel>
+        <number>1</number>
+        <label>Лёгкий</label>
+    </difficultyLevel>
+    <difficultyLevel>
+        <number>2</number>
+        <label>Средний</label>
+    </difficultyLevel>
+    <difficultyLevel>
+        <number>3</number>
+        <label>Сложный</label>
+    </difficultyLevel>
+</environment>

@@ -1,0 +1,11 @@
+dataDirectory: data
+
+equipmentCategories:
+  - Палатки
+  - Горелки
+  - Аптечки
+
+routeDifficulty:
+  1: Лёгкий
+  2: Средний
+  3: Сложный
