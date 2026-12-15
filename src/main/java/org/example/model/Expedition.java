@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 public class Expedition {
     private String title;
@@ -49,6 +50,23 @@ public class Expedition {
         this.maxDailyDistanceM = maxDailyDistanceM;
         this.maxDailyAscentM = maxDailyAscentM;
         this.maxLoadPerMemberGrams = maxLoadPerMemberGrams;
+    }
+    // Восстанавливаем поход и привязываем участников к этому экземпляру.
+    public Expedition(ExpeditionState state) {
+        this(state.title(), state.startDate(), state.endDate(),
+                state.maxDailyDistanceM(), state.maxDailyAscentM(),
+                state.maxLoadPerMemberGrams());
+
+        this.status = Objects.requireNonNull(state.status(), "status");
+        this.approvalStatus = Objects.requireNonNull(state.approvalStatus(), "approvalStatus");
+        this.approvedAt = state.approvedAt();
+        this.approvalComment = state.approvalComment();
+        this.inviteTokenHash = state.inviteTokenHash();
+        this.inviteExpiresAt = state.inviteExpiresAt();
+
+        for (ExpeditionState.Member member : state.members()) {
+            members.add(new ExpeditionMember(member, this));
+        }
     }
     private final List<ExpeditionMember> members = new ArrayList<>();
     public void addMember(User user, ExpeditionRole role) {

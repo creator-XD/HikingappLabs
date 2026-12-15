@@ -9,6 +9,7 @@ public final class Constants {
     public static final String ROUTE_DIFFICULTY_PREFIX = "route.difficulty"; // ключи уровней сложности
     public static final String DEFAULT_YAML_RESOURCE = "environment.yml";// YAML-файл который открываем по умолчанию
     public static final String DEFAULT_XML_RESOURCE = "environment.xml";// XML-файл который открываем по умолчанию
+    public static final String DEFAULT_HISTORY_ACTOR = "system"; // имя исполнителя для операций выполненных системой
     private Constants() {
     }
 }
