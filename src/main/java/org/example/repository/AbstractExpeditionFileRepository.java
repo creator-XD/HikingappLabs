@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-
+import java.nio.file.NoSuchFileException;
 //общая реализация CRUD для файловых хранилищ
 public abstract class AbstractExpeditionFileRepository implements ExpeditionFileRepository {
 
@@ -36,15 +36,23 @@ public abstract class AbstractExpeditionFileRepository implements ExpeditionFile
     @Override
     public final void initDataSource() throws IOException {
         synchronized (FILE_LOCK) {
-            if (Files.exists(file)) {
-                if (!Files.isRegularFile(file)) {
-                    throw new IOException("Путь к хранилищу не является обычным файлом");
+            try {
+                if (Files.exists(file)) {
+                    if (!Files.isRegularFile(file)) {
+                        throw new ExpeditionFileException(
+                                file, "Путь к хранилищу не является обычным файлом");
+                    }
+                    return;
                 }
-                return;
-            }
 
-            Files.createDirectories(file.getParent());
-            writeAll(List.of());
+                Files.createDirectories(file.getParent());
+                writeAll(List.of());
+            } catch (ExpeditionFileException ex) {
+                throw ex;
+            } catch (IOException ex) {
+                throw new ExpeditionFileException(
+                        file, "Ошибка инициализации хранилища походов", ex);
+            }
         }
     }
 
@@ -75,6 +83,24 @@ public abstract class AbstractExpeditionFileRepository implements ExpeditionFile
     @Override
     public final List<Expedition> findAll() throws IOException {
         return List.copyOf(readAll().values());
+    }
+    //загружаем походы и проверяем ожидаемое количество записей
+    @Override
+    public final List<Expedition> loadFile(int expectedCount) throws IOException {
+        if (expectedCount < 0) {
+            throw new IllegalArgumentException(
+                    "Ожидаемое количество походов не может быть отрицательным");
+        }
+
+        List<Expedition> expeditions = findAll();
+
+        if (expeditions.size() != expectedCount) {
+            throw new ExpeditionFileException(
+                    file, "Некорректное количество походов: ожидалось "
+                    + expectedCount + ", получено " + expeditions.size());
+        }
+
+        return expeditions;
     }
 
     //заменяем поход с указанным UUID
@@ -116,21 +142,33 @@ public abstract class AbstractExpeditionFileRepository implements ExpeditionFile
         synchronized (FILE_LOCK) {
             Map<UUID, Expedition> expeditions = new LinkedHashMap<>();
 
-            for (Expedition expedition : readFile(file)) {
-                if (expeditions.putIfAbsent(expedition.getId(), expedition) != null) {
-                    throw new IOException("Повторяющийся UUID похода в файле");
+            try {
+                for (Expedition expedition : readFile(file)) {
+                    if (expeditions.putIfAbsent(expedition.getId(), expedition) != null) {
+                        throw new ExpeditionFileException(
+                                file, "Повторяющийся UUID похода в файле");
+                    }
                 }
-            }
 
-            return expeditions;
+                return expeditions;
+            } catch (ExpeditionFileException ex) {
+                throw ex;
+            } catch (NoSuchFileException ex) {
+                throw new ExpeditionFileException(file, "Файл походов не найден", ex);
+            } catch (IOException ex) {
+                throw new ExpeditionFileException(
+                        file, "Ошибка чтения файла походов: " + ex.getMessage(), ex);
+            }
         }
     }
 
     //сохраняем записи во временный файл и заменяем основной
     private void writeAll(Collection<Expedition> expeditions) throws IOException {
-        Path tempFile = Files.createTempFile(file.getParent(), "expeditions-", ".tmp");
+        Path tempFile = null;
+        Throwable failure = null;
 
         try {
+            tempFile = Files.createTempFile(file.getParent(), "expeditions-", ".tmp");
             writeFile(tempFile, expeditions);
 
             try {
@@ -139,8 +177,31 @@ public abstract class AbstractExpeditionFileRepository implements ExpeditionFile
             } catch (AtomicMoveNotSupportedException ex) {
                 Files.move(tempFile, file, StandardCopyOption.REPLACE_EXISTING);
             }
+
+            //после перемещения временного файла больше нет
+            tempFile = null;
+        } catch (IOException ex) {
+            ExpeditionFileException error = new ExpeditionFileException(
+                    file, "Ошибка записи файла походов", ex);
+            failure = error;
+            throw error;
+        } catch (RuntimeException | Error ex) {
+            failure = ex;
+            throw ex;
         } finally {
-            Files.deleteIfExists(tempFile);
+            if (tempFile != null) {
+                try {
+                    Files.deleteIfExists(tempFile);
+                } catch (IOException ex) {
+                    if (failure != null) {
+                        //сохраняем дополнительную ошибку, чтобы не потерять основную
+                        failure.addSuppressed(ex);
+                    } else {
+                        throw new ExpeditionFileException(
+                                file, "Ошибка удаления временного файла", ex);
+                    }
+                }
+            }
         }
     }
 }

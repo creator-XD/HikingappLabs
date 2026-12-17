@@ -16,6 +16,9 @@ public interface ExpeditionFileRepository {
     //сохраняет новый поход
     void create(Expedition expedition) throws IOException;
 
+    //загружает походы и проверяет их количество
+    List<Expedition> loadFile(int expectedCount) throws IOException;
+
     //возвращает поход по идентификатору если он существует
     Optional<Expedition> findById(UUID id) throws IOException;
 
