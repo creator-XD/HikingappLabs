@@ -3,9 +3,11 @@ package org.example.model;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 // данные похода из JSON из которых можно восстановить объект
 public record ExpeditionState(
+        UUID id,
         String title,
         ExpeditionStatus status,
         LocalDate startDate,

@@ -15,6 +15,8 @@
         <log4j.version>2.26.1</log4j.version>
         <jackson.version>2.23.0</jackson.version>
         <mongodb.version>5.17.0</mongodb.version>
+        <opencsv.version>5.12.0</opencsv.version>
+        <simple-xml.version>2.7.1</simple-xml.version>
     </properties>
     <dependencies>
         <dependency>
@@ -59,6 +61,18 @@
             <groupId>org.mongodb</groupId>
             <artifactId>mongodb-driver-sync</artifactId>
             <version>${mongodb.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.opencsv</groupId>
+            <artifactId>opencsv</artifactId>
+            <version>${opencsv.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.simpleframework</groupId>
+            <artifactId>simple-xml</artifactId>
+            <version>${simple-xml.version}</version>
         </dependency>
 
     </dependencies>

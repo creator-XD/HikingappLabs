@@ -5,8 +5,10 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 
 public class Expedition {
+    private final UUID id;
     private String title;
     private ExpeditionStatus status;
     private LocalDate startDate;
@@ -32,6 +34,21 @@ public class Expedition {
             Long maxDailyAscentM,
             Long maxLoadPerMemberGrams
     ) {
+        // новый поход получает собственный идентификатор
+        this(UUID.randomUUID(), title, startDate, endDate,
+                maxDailyDistanceM, maxDailyAscentM, maxLoadPerMemberGrams);
+    }
+
+    //общий конструктор для создания и восстановления похода
+    private Expedition(
+            UUID id,
+            String title,
+            LocalDate startDate,
+            LocalDate endDate,
+            Long maxDailyDistanceM,
+            Long maxDailyAscentM,
+            Long maxLoadPerMemberGrams
+    ) {
         if (title == null || title.isBlank()) {
             throw new IllegalArgumentException("Название похода обязательно");
         }
@@ -42,6 +59,7 @@ public class Expedition {
             throw new IllegalArgumentException("Дата окончания раньше даты начала");
         }
 
+        this.id = Objects.requireNonNull(id, "id");
         this.title = title;
         this.status = ExpeditionStatus.DRAFT;
         this.startDate = startDate;
@@ -51,9 +69,10 @@ public class Expedition {
         this.maxDailyAscentM = maxDailyAscentM;
         this.maxLoadPerMemberGrams = maxLoadPerMemberGrams;
     }
-    // Восстанавливаем поход и привязываем участников к этому экземпляру.
+    //восстанавливаем поход и привязываем участников к этому экземпляру
     public Expedition(ExpeditionState state) {
-        this(state.title(), state.startDate(), state.endDate(),
+        this(state.id() == null ? UUID.randomUUID() : state.id(),
+                state.title(), state.startDate(), state.endDate(),
                 state.maxDailyDistanceM(), state.maxDailyAscentM(),
                 state.maxLoadPerMemberGrams());
 
@@ -75,6 +94,10 @@ public class Expedition {
 
     public List<ExpeditionMember> getMembers() {
         return List.copyOf(members);
+    }
+
+    public UUID getId() {
+        return id;
     }
 
     public String getTitle() {

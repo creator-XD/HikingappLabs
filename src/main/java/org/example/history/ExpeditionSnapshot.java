@@ -29,6 +29,11 @@ public final class ExpeditionSnapshot {
     public static Map<String, Object> toMap(Expedition expedition) {
         return MAPPER.convertValue(expedition, new TypeReference<>() {});
     }
+    //восстанавливаем поход из карты
+    public static Expedition fromMap(Map<String, Object> snapshot) {
+        ExpeditionState state = MAPPER.convertValue(snapshot, ExpeditionState.class);
+        return new Expedition(state);
+    }
     //записываем состояние похода в JSON
     public static String toJson(Expedition expedition) throws JsonProcessingException {
         return MAPPER.writeValueAsString(expedition);
