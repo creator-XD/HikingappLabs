@@ -10,6 +10,8 @@ public final class Constants {
     public static final String DEFAULT_YAML_RESOURCE = "environment.yml";// YAML-файл который открываем по умолчанию
     public static final String DEFAULT_XML_RESOURCE = "environment.xml";// XML-файл который открываем по умолчанию
     public static final String DEFAULT_HISTORY_ACTOR = "system"; // имя исполнителя для операций выполненных системой
+    public static final String DATABASE_CONFIG_PATH_PROPERTY = "hikingapp.database.config";//путь к внешнему файлу настроек базы данных
+    public static final String DEFAULT_DATABASE_CONFIG_RESOURCE = "database.properties";//имя встроенного файла настроек базы данных
     private Constants() {
     }
 }

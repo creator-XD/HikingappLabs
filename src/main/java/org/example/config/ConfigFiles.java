@@ -15,7 +15,12 @@ final class ConfigFiles {
     }
 
     static Reader open(String defaultResource) throws IOException {
-        String externalPath = System.getProperty(Constants.CONFIG_PATH_PROPERTY);
+        return open(Constants.CONFIG_PATH_PROPERTY, defaultResource);
+    }
+
+    //открываем внешний или встроенный файл настроек
+    static Reader open(String configPathProperty, String defaultResource) throws IOException {
+        String externalPath = System.getProperty(configPathProperty);
 
         if (externalPath != null && !externalPath.isBlank()) {
             return Files.newBufferedReader(Path.of(externalPath), StandardCharsets.UTF_8);
