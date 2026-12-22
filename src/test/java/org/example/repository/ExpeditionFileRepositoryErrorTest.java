@@ -1,5 +1,6 @@
 package org.example.repository;
 
+import org.example.TestBase;
 import org.example.model.Expedition;
 import org.example.model.ExpeditionRole;
 import org.example.model.User;
@@ -13,7 +14,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 
@@ -25,12 +25,42 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class ExpeditionFileRepositoryErrorTest {
-
-    private static final LocalDate START_DATE = LocalDate.of(2026, 6, 1);
+class ExpeditionFileRepositoryErrorTest extends TestBase {
 
     @TempDir
     Path tempDir;
+
+    //проверяем что каталог нельзя использовать вместо файла хранилища
+    @ParameterizedTest
+    @ValueSource(strings = {"csv", "xml"})
+    void rejectsDirectoryAsDataSource(String format) throws IOException {
+        Path file = Files.createDirectory(tempDir.resolve("expeditions." + format));
+        ExpeditionFileRepository repository = newRepository(format, file);
+
+        ExpeditionFileException exception = assertThrows(
+                ExpeditionFileException.class, repository::initDataSource);
+
+        assertEquals(file, exception.getFilePath());
+        assertTrue(exception.getMessage().contains("Путь к хранилищу не является обычным файлом"));
+        assertTrue(Files.isDirectory(file));
+    }
+
+    //проверяем ошибку создания файла если родительский путь занят обычным файлом
+    @ParameterizedTest
+    @ValueSource(strings = {"csv", "xml"})
+    void rejectsFileAsParentDirectory(String format) throws IOException {
+        Path parent = Files.writeString(tempDir.resolve("parent"), "original", StandardCharsets.UTF_8);
+        Path file = parent.resolve("expeditions." + format);
+        ExpeditionFileRepository repository = newRepository(format, file);
+
+        ExpeditionFileException exception = assertThrows(
+                ExpeditionFileException.class, repository::initDataSource);
+
+        assertEquals(file, exception.getFilePath());
+        assertInstanceOf(IOException.class, exception.getCause());
+        assertFalse(Files.exists(file));
+        assertEquals("original", Files.readString(parent, StandardCharsets.UTF_8));
+    }
 
     //положительный сценарий: загрузка существующего файла
     @ParameterizedTest
@@ -204,8 +234,4 @@ class ExpeditionFileRepositoryErrorTest {
         };
     }
 
-    //создаём поход для тестов
-    private Expedition newExpedition(String title) {
-        return new Expedition(title, START_DATE, START_DATE.plusDays(2));
-    }
 }

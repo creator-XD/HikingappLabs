@@ -9,7 +9,9 @@ import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import org.example.model.HistoryContent;
 import org.example.model.User;
+import org.example.repository.InMemoryUserRepository;
 import org.example.repository.MongoHistoryRepository;
+import org.example.repository.UserRepository;
 import org.example.service.ExpeditionService;
 import org.example.model.Expedition;
 import org.example.model.ExpeditionRole;
@@ -43,12 +45,16 @@ public class HikingAppClient {
                 "mongodb://127.0.0.1:27017/?serverSelectionTimeoutMS=3000"
         )) {
             var repository = new MongoHistoryRepository(mongoClient.getDatabase("hikingapp"));
-            var service = new ExpeditionService(repository);
+            //регистрируем автора похода
+            User author = new User("Маша", "masha@example.com");
+            UserRepository users = new InMemoryUserRepository();
+            users.save(author);
+
+            var service = new ExpeditionService(users, repository);
             LocalDate start = LocalDate.now().plusDays(1);
 
             HistoryContent history = service.createDraft(
-                    new User("Маша", "masha@example.com"),
-                    "Таганай", start, start.plusDays(2)
+                    author.getEmail(), "Таганай", start, start.plusDays(2)
             );
             LOGGER.info("History saved to MongoDB: {}", history.getId());
         }

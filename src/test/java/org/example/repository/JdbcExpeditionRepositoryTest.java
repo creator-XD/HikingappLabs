@@ -1,6 +1,7 @@
 package org.example.repository;
 
 import org.example.Constants;
+import org.example.TestBase;
 import org.example.config.DatabaseConfig;
 import org.example.config.DatabasePlatform;
 import org.example.config.DatabaseSettings;
@@ -35,7 +36,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
@@ -50,9 +50,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @ResourceLock(Resources.SYSTEM_PROPERTIES)
-class JdbcExpeditionRepositoryTest {
+class JdbcExpeditionRepositoryTest extends TestBase {
 
-    private static final LocalDate START_DATE = LocalDate.of(2027, 1, 10);
     private static final Instant TIMESTAMP =
             Instant.parse("2027-01-10T09:00:00.123456789Z");
 
@@ -89,6 +88,44 @@ class JdbcExpeditionRepositoryTest {
 
         assertTrue(repository.findById(expedition.getId()).isPresent());
         assertEquals(1, repository.findAll().size());
+    }
+
+    //проверяем ошибку чтения и инициализации ещё не созданных таблиц в режиме только чтения
+    @ParameterizedTest
+    @EnumSource(DatabasePlatform.class)
+    void rejectsInitializingReadOnlyDataSource(DatabasePlatform platform)
+            throws IOException, SQLException {
+        DatabaseSettings settings = isolatedSettings(platform);
+        String readOnlyUrl;
+
+        if (platform == DatabasePlatform.POSTGRESQL) {
+            //режим только чтения действует только для отдельного тестового соединения
+            String url = settings.url();
+            readOnlyUrl = url + (url.contains("?") ? "&" : "?")
+                    + "options=-c%20default_transaction_read_only%3Don";
+        } else {
+            Path database = Files.createFile(tempDir.resolve("hikingapp.db"));
+            readOnlyUrl = "jdbc:sqlite:" + database.toUri().toASCIIString() + "?mode=ro";
+        }
+
+        JdbcConnectionFactory readOnlyFactory = new JdbcConnectionFactory(new DatabaseSettings(
+                platform, readOnlyUrl, settings.username(), settings.password()));
+
+        //проверяем что соединение с базой доступно перед вызовом метода инициализации
+        try (Connection connection = readOnlyFactory.openConnection()) {
+            assertTrue(connection.isValid(2));
+        }
+
+        ExpeditionDatabaseRepository readOnlyRepository = new JdbcExpeditionRepository(readOnlyFactory);
+        assertThrows(SQLException.class, readOnlyRepository::initDataSource);
+
+        ExpeditionDatabaseRepository writableRepository = new JdbcExpeditionRepository(
+                new JdbcConnectionFactory(settings));
+        assertThrows(SQLException.class, writableRepository::findAll);
+
+        //проверяем что после ошибки обычная инициализация работает
+        writableRepository.initDataSource();
+        assertTrue(writableRepository.findAll().isEmpty());
     }
 
     //сохраняем поход с участниками и проверяем восстановление всех полей
@@ -144,8 +181,8 @@ class JdbcExpeditionRepositoryTest {
             throws IOException, SQLException {
         ExpeditionDatabaseRepository repository = newRepository(platform);
 
-        Expedition original = newExpedition("Таганай");
-        original.addMember(new User("Маша", "masha@example.com"), ExpeditionRole.LEADER);
+        Expedition original = newExpeditionWithLeader("Таганай",
+                new User("Маша", "masha@example.com"));
 
         Expedition other = newExpedition("Алтай");
         repository.create(original);
@@ -179,11 +216,11 @@ class JdbcExpeditionRepositoryTest {
             throws IOException, SQLException {
         ExpeditionDatabaseRepository repository = newRepository(platform);
 
-        Expedition first = newExpedition("Таганай");
-        first.addMember(new User("Маша", "masha@example.com"), ExpeditionRole.LEADER);
+        Expedition first = newExpeditionWithLeader("Таганай",
+                new User("Маша", "masha@example.com"));
 
-        Expedition second = newExpedition("Таганай");
-        second.addMember(new User("Иван", "ivan@example.com"), ExpeditionRole.LEADER);
+        Expedition second = newExpeditionWithLeader("Таганай",
+                new User("Иван", "ivan@example.com"));
 
         repository.create(first);
         repository.create(second);
@@ -225,8 +262,8 @@ class JdbcExpeditionRepositoryTest {
             throws IOException, SQLException {
         ExpeditionDatabaseRepository repository = newRepository(platform);
 
-        Expedition original = newExpedition("Таганай");
-        original.addMember(new User("Маша", "masha@example.com"), ExpeditionRole.LEADER);
+        Expedition original = newExpeditionWithLeader("Таганай",
+                new User("Маша", "masha@example.com"));
         repository.create(original);
 
         //добавляем тестовое ограничение для вызова ошибки при пакетной записи
@@ -285,6 +322,31 @@ class JdbcExpeditionRepositoryTest {
     //создаём изолированный репозиторий выбранной СУБД
     private ExpeditionDatabaseRepository newRepository(DatabasePlatform platform)
             throws IOException, SQLException {
+        DatabaseSettings settings = isolatedSettings(platform);
+        connectionFactory = new JdbcConnectionFactory(settings);
+
+        //проверяем выбранную СУБД и схему перед созданием таблиц
+        try (Connection connection = connectionFactory.openConnection()) {
+            if (platform == DatabasePlatform.POSTGRESQL) {
+                assertEquals("PostgreSQL",
+                        connection.getMetaData().getDatabaseProductName());
+                assertEquals(postgresSchema, connection.getSchema());
+            } else {
+                assertEquals("SQLite",
+                        connection.getMetaData().getDatabaseProductName());
+            }
+        }
+
+        ExpeditionDatabaseRepository repository =
+                new JdbcExpeditionRepository(connectionFactory);
+
+        repository.initDataSource();
+        return repository;
+    }
+
+    //выбираем отдельную тестовую схему PostgreSQL или временный файл SQLite
+    private DatabaseSettings isolatedSettings(DatabasePlatform platform)
+            throws IOException, SQLException {
         Properties properties = readProfiles();
         properties.setProperty("db.platform", platform.name().toLowerCase(Locale.ROOT));
 
@@ -312,26 +374,7 @@ class JdbcExpeditionRepositoryTest {
 
         DatabaseSettings settings = loadSettings(properties);
         assertEquals(platform, settings.platform());
-
-        connectionFactory = new JdbcConnectionFactory(settings);
-
-        //проверяем выбранную СУБД и схему перед созданием таблиц
-        try (Connection connection = connectionFactory.openConnection()) {
-            if (platform == DatabasePlatform.POSTGRESQL) {
-                assertEquals("PostgreSQL",
-                        connection.getMetaData().getDatabaseProductName());
-                assertEquals(postgresSchema, connection.getSchema());
-            } else {
-                assertEquals("SQLite",
-                        connection.getMetaData().getDatabaseProductName());
-            }
-        }
-
-        ExpeditionDatabaseRepository repository =
-                new JdbcExpeditionRepository(connectionFactory);
-
-        repository.initDataSource();
-        return repository;
+        return settings;
     }
 
     //читаем параметры подключения из встроенной конфигурации
@@ -385,11 +428,6 @@ class JdbcExpeditionRepositoryTest {
                 return result.getInt(1);
             }
         }
-    }
-
-    //создаём поход для тестов
-    private Expedition newExpedition(String title) {
-        return new Expedition(title, START_DATE, START_DATE.plusDays(2));
     }
 
     //создаём поход с заполненными и необязательными полями

@@ -1,5 +1,6 @@
 package org.example.repository;
 
+import org.example.TestBase;
 import org.example.history.ExpeditionSnapshot;
 import org.example.model.ApprovalStatus;
 import org.example.model.Expedition;
@@ -15,7 +16,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -26,9 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class CsvExpeditionRepositoryTest {
-
-    private static final LocalDate START_DATE = LocalDate.of(2026, 6, 1);
+class CsvExpeditionRepositoryTest extends TestBase {
 
     @TempDir
     Path tempDir;
@@ -185,8 +183,4 @@ class CsvExpeditionRepositoryTest {
         assertThrows(IOException.class, repository::findAll);
     }
 
-    //создаём поход для тестов
-    private Expedition newExpedition(String title) {
-        return new Expedition(title, START_DATE, START_DATE.plusDays(2));
-    }
 }
