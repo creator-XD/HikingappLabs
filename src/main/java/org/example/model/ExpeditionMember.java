@@ -2,7 +2,9 @@ package org.example.model;
 
 import java.time.Instant;
 import java.util.Objects;
-
+/**
+    *Пользователь внутри одного похода
+ */
 public class ExpeditionMember {
     private final User user;
     private final Expedition expedition;

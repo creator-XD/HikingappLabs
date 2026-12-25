@@ -3,30 +3,21 @@ package org.example.config;
 import org.example.Constants;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.Reader;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Properties;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+/**
+ * Чтение Properties
+ */
 public final class PropertiesConfig {
     private PropertiesConfig() {
     }
     //настройки из внешнего или из внутреннего файла
     public static Properties load() throws IOException {
-        Properties properties = new Properties();
-
-        try (Reader reader = ConfigFiles.open(Constants.DEFAULT_CONFIG_RESOURCE)) {
-            properties.load(reader);
-        }
-
-        return properties;
+        return ConfigFiles.loadProperties(Constants.CONFIG_PATH_PROPERTY, Constants.DEFAULT_CONFIG_RESOURCE);
     }
 
     //превращаем строку с элементами через запятую в список

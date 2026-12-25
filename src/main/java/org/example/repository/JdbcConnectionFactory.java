@@ -8,6 +8,9 @@ import java.sql.SQLException;
 import java.util.Objects;
 import java.util.Properties;
 
+/**
+ * Соединение с нужной СУБД
+ */
 public final class JdbcConnectionFactory {
     private final DatabaseSettings settings;
 

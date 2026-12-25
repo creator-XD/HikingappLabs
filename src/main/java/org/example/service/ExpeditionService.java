@@ -18,6 +18,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
+/**
+ * Действия с экспедицией
+ */
+
 public class ExpeditionService {
     private static final Logger LOGGER = LogManager.getLogger(ExpeditionService.class);
 

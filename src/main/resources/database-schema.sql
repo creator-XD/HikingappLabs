@@ -1,3 +1,8 @@
+CREATE TABLE IF NOT EXISTS users (
+    email TEXT NOT NULL PRIMARY KEY CHECK (trim(email) <> ''),
+    display_name TEXT
+);
+
 CREATE TABLE IF NOT EXISTS expeditions (
     id TEXT NOT NULL PRIMARY KEY,
     title TEXT NOT NULL,
@@ -11,7 +16,8 @@ CREATE TABLE IF NOT EXISTS expeditions (
     max_daily_ascent_m BIGINT,
     max_load_per_member_grams BIGINT,
     invite_token_hash TEXT,
-    invite_expires_at TEXT
+    invite_expires_at TEXT,
+    approved_by_email TEXT REFERENCES users(email)
 );
 
 CREATE TABLE IF NOT EXISTS expedition_members (
@@ -27,6 +33,7 @@ CREATE TABLE IF NOT EXISTS expedition_members (
     max_daily_ascent_m BIGINT,
     personal_load_mode TEXT,
     personal_weight_grams BIGINT,
+    account_email TEXT REFERENCES users(email),
 
     PRIMARY KEY (expedition_id, member_order),
     FOREIGN KEY (expedition_id) REFERENCES expeditions(id) ON DELETE CASCADE

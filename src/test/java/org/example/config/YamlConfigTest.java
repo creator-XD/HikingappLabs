@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @ResourceLock(Resources.SYSTEM_PROPERTIES)
 class YamlConfigTest {
@@ -66,5 +68,15 @@ class YamlConfigTest {
         assertEquals("custom-data", settings.dataDirectory());
         assertEquals(List.of("Горелки"), settings.equipmentCategories());
         assertEquals(Map.of(3, "Сложный"), settings.routeDifficulty());
+    }
+
+    @Test
+    void reportsNullYamlAsIoError(@TempDir Path tempDir) throws IOException {
+        Path configFile = tempDir.resolve("empty.yml");
+        Files.writeString(configFile, "null\n");
+        System.setProperty(Constants.CONFIG_PATH_PROPERTY, configFile.toString());
+
+        IOException error = assertThrows(IOException.class, YamlConfig::load);
+        assertTrue(error.getMessage().contains("не содержит данных"));
     }
 }

@@ -6,7 +6,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-
+/**
+ * Данные похода
+ */
 public class Expedition {
     private final UUID id;
     private String title;
@@ -16,6 +18,7 @@ public class Expedition {
     private ApprovalStatus approvalStatus;
     private Instant approvedAt;
     private String approvalComment;
+    private String approvedByEmail;
     private Long maxDailyDistanceM;
     private Long maxDailyAscentM;
     private Long maxLoadPerMemberGrams;
@@ -71,21 +74,27 @@ public class Expedition {
     }
     //восстанавливаем поход и привязываем участников к этому экземпляру
     public Expedition(ExpeditionState state) {
-        this(state.id() == null ? UUID.randomUUID() : state.id(),
+        this(Validation.required(state, "expedition").id() == null ? UUID.randomUUID() : state.id(),
                 state.title(), state.startDate(), state.endDate(),
                 state.maxDailyDistanceM(), state.maxDailyAscentM(),
                 state.maxLoadPerMemberGrams());
 
-        this.status = Objects.requireNonNull(state.status(), "status");
-        this.approvalStatus = Objects.requireNonNull(state.approvalStatus(), "approvalStatus");
+        this.status = Validation.required(state.status(), "status");
+        this.approvalStatus = Validation.required(state.approvalStatus(), "approvalStatus");
         this.approvedAt = state.approvedAt();
         this.approvalComment = state.approvalComment();
+        this.approvedByEmail = state.approvedByEmail();
         this.inviteTokenHash = state.inviteTokenHash();
         this.inviteExpiresAt = state.inviteExpiresAt();
 
-        for (ExpeditionState.Member member : state.members()) {
+        for (ExpeditionState.Member member : Validation.required(state.members(), "members")) {
             members.add(new ExpeditionMember(member, this));
         }
+    }
+    // Удаляем участника похода по email
+    public boolean removeMemberByEmail(String email) {
+        Objects.requireNonNull(email, "email");
+        return members.removeIf(member -> email.equals(member.getUser().getEmail()));
     }
     private final List<ExpeditionMember> members = new ArrayList<>();
     public void addMember(User user, ExpeditionRole role) {
@@ -126,6 +135,10 @@ public class Expedition {
 
     public String getApprovalComment() {
         return approvalComment;
+    }
+
+    public String getApprovedByEmail() {
+        return approvedByEmail;
     }
 
     public Long getMaxDailyDistanceM() {

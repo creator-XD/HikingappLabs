@@ -1,12 +1,15 @@
 package org.example.repository;
 
+import com.mongodb.MongoException;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoDatabase;
 import com.mongodb.client.model.Filters;
+import com.mongodb.client.model.ReplaceOptions;
 import org.bson.Document;
 import org.example.model.HistoryContent;
 import org.example.model.HistoryStatus;
 
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -15,6 +18,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
+/**
+ * Хранение документов в Mongo
+ */
 public final class MongoHistoryRepository implements HistoryRepository {
     private final MongoCollection<Document> collection;
 
@@ -25,8 +31,16 @@ public final class MongoHistoryRepository implements HistoryRepository {
 
     @Override
     public void save(HistoryContent history) {
-        // UUID становится ключом _id а снимок похода вложенным документом
-        Document document = new Document("_id", history.getId().toString())
+        collection.insertOne(toDocument(history));
+    }
+
+    public void publish(HistoryContent history) {
+        collection.replaceOne(Filters.eq("_id", history.getId().toString()),
+                toDocument(history), new ReplaceOptions().upsert(true));
+    }
+
+    private Document toDocument(HistoryContent history) {
+        return new Document("_id", history.getId().toString())
                 .append("className", history.getClassName())
                 .append("createdDate", history.getCreatedDate().toString())
                 .append("actor", history.getActor())
@@ -34,7 +48,6 @@ public final class MongoHistoryRepository implements HistoryRepository {
                 .append("object", new Document(history.getObject()))
                 .append("status", history.getStatus().name());
 
-        collection.insertOne(document);
     }
 
     @Override
@@ -58,14 +71,18 @@ public final class MongoHistoryRepository implements HistoryRepository {
 
     // Восстанавливаем запись истории из документа MongoDB.
     private HistoryContent toHistoryContent(Document document) {
-        return new HistoryContent(
-                UUID.fromString(document.getString("_id")),
-                document.getString("className"),
-                Instant.parse(document.getString("createdDate")),
-                document.getString("actor"),
-                document.getString("methodName"),
-                document.get("object", Document.class),
-                HistoryStatus.valueOf(document.getString("status"))
-        );
+        try {
+            return new HistoryContent(
+                    UUID.fromString(document.getString("_id")),
+                    document.getString("className"),
+                    Instant.parse(document.getString("createdDate")),
+                    document.getString("actor"),
+                    document.getString("methodName"),
+                    document.get("object", Document.class),
+                    HistoryStatus.valueOf(document.getString("status"))
+            );
+        } catch (IllegalArgumentException | ClassCastException | DateTimeException | NullPointerException ex) {
+            throw new MongoException("Некорректная запись истории MongoDB", ex);
+        }
     }
 }

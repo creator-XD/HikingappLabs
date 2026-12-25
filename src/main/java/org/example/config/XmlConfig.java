@@ -1,5 +1,6 @@
 package org.example.config;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.dataformat.xml.XmlMapper;
 import org.example.Constants;
 
@@ -9,7 +10,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-
+/**
+ * Чтение XML
+ */
 public final class XmlConfig {
     // читаем повторяющиеся XML элементы напрямую в список без обертки
     private static final XmlMapper MAPPER = XmlMapper.builder()
@@ -27,6 +30,10 @@ public final class XmlConfig {
     public static EnvironmentSettings load() throws IOException {
         try (Reader reader = ConfigFiles.open(Constants.DEFAULT_XML_RESOURCE)) {
             XmlSettings settings = MAPPER.readValue(reader, XmlSettings.class);
+            if (settings == null || settings.difficultyLevel() == null
+                    || settings.difficultyLevel().stream().anyMatch(level -> level == null || level.label() == null)) {
+                throw new IOException("В настройках XML отсутствуют данные об уровнях сложности");
+            }
 
             //в XML уровни идут списком ,ищем их по номеру
             Map<Integer, String> difficulty = settings.difficultyLevel().stream()
@@ -40,6 +47,10 @@ public final class XmlConfig {
                     settings.equipmentCategory(),
                     difficulty
             );
+        } catch (JsonProcessingException ex) {
+            throw new IOException("Некорректные настройки XML", ex);
+        } catch (IllegalStateException ex) {
+            throw new IOException("Повторяющийся номер уровня сложности в настройках XML", ex);
         }
     }
 

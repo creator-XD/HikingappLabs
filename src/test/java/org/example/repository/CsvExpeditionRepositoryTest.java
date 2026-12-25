@@ -61,6 +61,7 @@ class CsvExpeditionRepositoryTest extends TestBase {
                 12000L, 800L, 16000L
         );
         original.addMember(new User("Маша", "masha@example.com"), ExpeditionRole.LEADER);
+        original.addMember(new User("Паша", "pasha@example.com"), ExpeditionRole.MEMBER);
         original.addMember(new User("Иван \"Ваня\"", "ivan@example.com"), ExpeditionRole.MEMBER);
 
         repository.create(original);

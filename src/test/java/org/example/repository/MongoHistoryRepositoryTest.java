@@ -1,9 +1,11 @@
 package org.example.repository;
 
+import com.mongodb.MongoException;
 import com.mongodb.MongoWriteException;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.mongodb.client.MongoDatabase;
+import org.bson.Document;
 import org.example.TestBase;
 import org.example.history.ExpeditionSnapshot;
 import org.example.model.HistoryContent;
@@ -14,11 +16,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.format.DateTimeParseException;
 import java.util.UUID;
 import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -117,6 +121,35 @@ class MongoHistoryRepositoryTest extends TestBase {
         assertEquals(original.getObject(), restored.getObject());
         assertEquals(original.getCreatedDate(), restored.getCreatedDate());
         assertTrue(repository.findExpeditionHistoryByTitle("Алтай").isEmpty());
+    }
+
+    @Test
+    void republishesPlanningSnapshotByIdWithoutCreatingDuplicates() {
+        var target = new MongoHistoryRepository(database);
+        var change = new HistoryContent("RouteVersion", author.getDisplayName(), "create",
+                Map.of("path", List.of(Map.of("longitude", new java.math.BigDecimal("60.6"), "latitude", 56.8)),
+                        "versionNumber", 1), HistoryStatus.SUCCESS);
+
+        target.publish(change);
+        target.publish(change);
+
+        assertEquals(1, database.getCollection("history").countDocuments());
+        var restored = target.findById(change.getId()).orElseThrow();
+        assertEquals("RouteVersion", restored.getClassName());
+        assertEquals(1, restored.getObject().get("versionNumber"));
+        assertTrue(restored.getObject().containsKey("path"));
+    }
+
+    @Test
+    void reportsInvalidMongoHistoryDataWithItsCause() {
+        UUID id = UUID.randomUUID();
+        database.getCollection("history").insertOne(new Document("_id", id.toString())
+                .append("className", "Expedition")
+                .append("createdDate", "invalid-date"));
+
+        var error = assertThrows(MongoException.class, () -> repository.findById(id));
+        assertTrue(error.getMessage().contains("Некорректная запись истории MongoDB"));
+        assertInstanceOf(DateTimeParseException.class, error.getCause());
     }
 
     //проверяем что история с неизвестным UUID отсутствует

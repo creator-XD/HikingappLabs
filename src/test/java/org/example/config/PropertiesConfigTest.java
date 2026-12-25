@@ -8,6 +8,7 @@ import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.api.parallel.Resources;
 
 import java.io.IOException;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -15,6 +16,9 @@ import java.util.Map;
 import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @ResourceLock(Resources.SYSTEM_PROPERTIES)
 class PropertiesConfigTest {
@@ -57,6 +61,25 @@ class PropertiesConfigTest {
         Properties settings = PropertiesConfig.load();
 
         assertEquals("external-data", settings.getProperty(Constants.DATA_DIRECTORY_KEY));
+    }
+
+    @Test
+    void reportsInvalidConfigPathAsIoError() {
+        System.setProperty(Constants.CONFIG_PATH_PROPERTY, "invalid\0path");
+        IOException error = assertThrows(IOException.class, PropertiesConfig::load);
+        assertTrue(error.getMessage().contains(Constants.CONFIG_PATH_PROPERTY));
+        assertInstanceOf(InvalidPathException.class, error.getCause());
+    }
+
+    @Test
+    void reportsMalformedPropertiesAsIoError(@TempDir Path tempDir) throws IOException {
+        Path configFile = tempDir.resolve("invalid.properties");
+        Files.writeString(configFile, "data.dir=\\uXYZ0\n");
+        System.setProperty(Constants.CONFIG_PATH_PROPERTY, configFile.toString());
+
+        IOException error = assertThrows(IOException.class, PropertiesConfig::load);
+        assertTrue(error.getMessage().contains("Некорректный формат настроек"));
+        assertInstanceOf(IllegalArgumentException.class, error.getCause());
     }
 
     //проверяем что категории разделились по запятым

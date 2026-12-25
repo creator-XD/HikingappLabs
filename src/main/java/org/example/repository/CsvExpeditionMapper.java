@@ -11,6 +11,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+/**
+ * Поход как CSV
+ */
 final class CsvExpeditionMapper {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -22,14 +25,16 @@ final class CsvExpeditionMapper {
             "maxDailyDistanceM", "maxDailyAscentM", "maxLoadPerMemberGrams",
             "inviteTokenHash", "inviteExpiresAt", "members"
     );
+    static final List<String> EXTENDED_COLUMNS = java.util.stream.Stream.concat(
+            COLUMNS.stream(), java.util.stream.Stream.of("approvedByEmail")).toList();
 
     private CsvExpeditionMapper() {
     }
 
     //преобразуем поход в массив значений для записи в CSV
-    static String[] toRow(Expedition expedition) throws IOException {
+    static String[] toRow(Expedition expedition, List<String> columns) throws IOException {
         Map<String, Object> snapshot = ExpeditionSnapshot.toMap(expedition);
-        String[] row = new String[COLUMNS.size()];
+        String[] row = new String[columns.size()];
         int membersIndex = COLUMNS.size() - 1;
 
         for (int i = 0; i < membersIndex; i++) {
@@ -38,12 +43,15 @@ final class CsvExpeditionMapper {
 
         //последний столбец содержит список участников в JSON
         row[membersIndex] = MAPPER.writeValueAsString(snapshot.get("members"));
+        if (row.length > COLUMNS.size()) {
+            row[membersIndex + 1] = expedition.getApprovedByEmail();
+        }
         return row;
     }
 
     //восстанавливаем поход вместе с участниками из строки CSV
-    static Expedition fromRow(String[] row) throws IOException {
-        if (row.length != COLUMNS.size()) {
+    static Expedition fromRow(String[] row, int columnCount) throws IOException {
+        if (row.length != columnCount) {
             throw new IOException("Некорректное количество столбцов CSV");
         }
         if (row[0] == null || row[0].isBlank()) {
@@ -68,6 +76,9 @@ final class CsvExpeditionMapper {
             throw new IOException("Некорректный список участников");
         }
         snapshot.put("members", members);
+        if (row.length > COLUMNS.size()) {
+            snapshot.put("approvedByEmail", row[membersIndex + 1]);
+        }
 
         try {
             return ExpeditionSnapshot.fromMap(snapshot);

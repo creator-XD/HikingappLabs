@@ -20,8 +20,19 @@ public record ExpeditionState(
         Long maxLoadPerMemberGrams,
         String inviteTokenHash,
         Instant inviteExpiresAt,
-        List<Member> members
+        List<Member> members,
+        String approvedByEmail
 ) {
+    public ExpeditionState(UUID id, String title, ExpeditionStatus status, LocalDate startDate,
+                           LocalDate endDate, ApprovalStatus approvalStatus, Instant approvedAt,
+                           String approvalComment, Long maxDailyDistanceM, Long maxDailyAscentM,
+                           Long maxLoadPerMemberGrams, String inviteTokenHash, Instant inviteExpiresAt,
+                           List<Member> members) {
+        this(id, title, status, startDate, endDate, approvalStatus, approvedAt,
+                approvalComment, maxDailyDistanceM, maxDailyAscentM, maxLoadPerMemberGrams,
+                inviteTokenHash, inviteExpiresAt, members, null);
+    }
+
     // данные участника
     public record Member(
             Account user,

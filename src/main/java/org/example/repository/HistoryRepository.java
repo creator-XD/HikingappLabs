@@ -6,6 +6,9 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.List;
 
+/**
+ * Контракт для истории
+ */
 public interface HistoryRepository {
     //сохраняет новую запись истории.
     void save(HistoryContent history);

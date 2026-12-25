@@ -1,5 +1,11 @@
 package org.example.model;
 
+/**
+ * Состояние участника
+ */
 public enum MemberStatus {
-    ACTIVE
+    INVITED,
+    ACTIVE,
+    DECLINED,
+    REMOVED
 }

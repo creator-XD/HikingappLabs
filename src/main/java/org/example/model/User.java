@@ -1,10 +1,17 @@
 package org.example.model;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+/**
+ * Данные пользователя
+ */
 public class User {
     private final String displayName;
     private final String email;
 
-    public User(String displayName, String email) {
+    @JsonCreator
+    public User(@JsonProperty("displayName") String displayName, @JsonProperty("email") String email) {
         this.displayName = displayName;
         this.email = email;
     }

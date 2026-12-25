@@ -3,23 +3,21 @@ package org.example.config;
 import org.example.Constants;
 
 import java.io.IOException;
-import java.io.Reader;
 import java.util.Locale;
 import java.util.Properties;
 
+/**
+ * Проверки настройки подключения к базе данных
+ */
 public final class DatabaseConfig {
     private DatabaseConfig() {
     }
 
     //читаем конфигурацию и выбираем настройки нужной СУБД
     public static DatabaseSettings load() throws IOException {
-        Properties properties = new Properties();
-
-        try (Reader reader = ConfigFiles.open(
+        Properties properties = ConfigFiles.loadProperties(
                 Constants.DATABASE_CONFIG_PATH_PROPERTY,
-                Constants.DEFAULT_DATABASE_CONFIG_RESOURCE)) {
-            properties.load(reader);
-        }
+                Constants.DEFAULT_DATABASE_CONFIG_RESOURCE);
 
         String platformName = required(properties, "db.platform").toLowerCase(Locale.ROOT);
         DatabasePlatform platform;

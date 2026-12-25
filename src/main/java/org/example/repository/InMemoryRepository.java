@@ -5,6 +5,10 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Predicate;
 
+/**
+ *Базовое хранение в памяти
+ */
+
 public class InMemoryRepository<T> {
     private final List<T> items = new ArrayList<>();
 

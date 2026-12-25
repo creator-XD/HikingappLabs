@@ -17,6 +17,9 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 
+/**
+ * Чтение и запись CSV
+ */
 public final class CsvExpeditionRepository extends AbstractExpeditionFileRepository {
 
     //передаём путь к CSV файлу в базовый класс
@@ -40,13 +43,14 @@ public final class CsvExpeditionRepository extends AbstractExpeditionFileReposit
             String[] header = reader.readNext();
 
             if (!Arrays.equals(header,
-                    CsvExpeditionMapper.COLUMNS.toArray(String[]::new))) {
+                    CsvExpeditionMapper.COLUMNS.toArray(String[]::new))
+                    && !Arrays.equals(header, CsvExpeditionMapper.EXTENDED_COLUMNS.toArray(String[]::new))) {
                 throw new IOException("Некорректный заголовок CSV");
             }
 
             String[] row;
             while ((row = reader.readNext()) != null) {
-                expeditions.add(CsvExpeditionMapper.fromRow(row));
+                expeditions.add(CsvExpeditionMapper.fromRow(row, header.length));
             }
         } catch (CsvValidationException ex) {
             throw new IOException("Ошибка чтения CSV", ex);
@@ -61,10 +65,12 @@ public final class CsvExpeditionRepository extends AbstractExpeditionFileReposit
         try (CSVWriter writer = new CSVWriter(
                 Files.newBufferedWriter(target, StandardCharsets.UTF_8))) {
 
-            writer.writeNext(CsvExpeditionMapper.COLUMNS.toArray(String[]::new), true);
+            List<String> columns = expeditions.stream().anyMatch(expedition -> expedition.getApprovedByEmail() != null)
+                    ? CsvExpeditionMapper.EXTENDED_COLUMNS : CsvExpeditionMapper.COLUMNS;
+            writer.writeNext(columns.toArray(String[]::new), true);
 
             for (Expedition expedition : expeditions) {
-                writer.writeNext(CsvExpeditionMapper.toRow(expedition), true);
+                writer.writeNext(CsvExpeditionMapper.toRow(expedition, columns), true);
             }
 
             if (writer.checkError()) {

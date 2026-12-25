@@ -2,12 +2,9 @@ package org.example.repository;
 
 import org.example.model.Expedition;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.sql.Statement;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -30,6 +27,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+/**
+ * Сохраняет и загружает походы вместе с участниками через JDBC
+ */
 public final class JdbcExpeditionRepository implements ExpeditionDatabaseRepository {
     //общий запрос для чтения походов вместе с участниками
     private static final String SELECT_EXPEDITIONS = """
@@ -43,73 +43,34 @@ public final class JdbcExpeditionRepository implements ExpeditionDatabaseReposit
         LEFT JOIN expedition_members m ON e.id = m.expedition_id
         """;
 
-    private static final String SCHEMA_RESOURCE = "/database-schema.sql";
-
     private final JdbcConnectionFactory connectionFactory;
 
     public JdbcExpeditionRepository(JdbcConnectionFactory connectionFactory) {
         this.connectionFactory = Objects.requireNonNull(connectionFactory, "connectionFactory");
     }
 
-    //создаём таблицы походов и участников в одной транзакции
     @Override
     public void initDataSource() throws SQLException {
-        String schema = readSchema();
-
-        try (Connection connection = connectionFactory.openConnection()) {
-            connection.setAutoCommit(false);
-
-            try {
-                try (Statement statement = connection.createStatement()) {
-                    for (String sql : schema.split(";")) {
-                        if (!sql.isBlank()) {
-                            statement.execute(sql);
-                        }
-                    }
-                }
-
-                connection.commit();
-            } catch (SQLException ex) {
-                rollback(connection, ex);
-                throw ex;
-            }
-        }
+        JdbcTransactions.run(connectionFactory, connection -> {
+            JdbcSchema.initialize(connection);
+            return null;
+        });
     }
 
-    //читаем SQL схему из ресурсов приложения
-    private String readSchema() throws SQLException {
-        try (InputStream input = JdbcExpeditionRepository.class
-                .getResourceAsStream(SCHEMA_RESOURCE)) {
-            if (input == null) {
-                throw new SQLException("SQL схема не найдена: " + SCHEMA_RESOURCE);
-            }
-
-            return new String(input.readAllBytes(), StandardCharsets.UTF_8);
-        } catch (IOException ex) {
-            throw new SQLException("Ошибка чтения SQL схемы", ex);
-        }
-    }
-
-    //сохраняем поход и его участников в одной транзакции
     @Override
     public void create(Expedition expedition) throws SQLException {
         Objects.requireNonNull(expedition, "expedition");
-
-        try (Connection connection = connectionFactory.openConnection()) {
-            connection.setAutoCommit(false);
-
-            try {
-                insertExpedition(connection, expedition);
-                insertMembers(connection, expedition);
-
-                connection.commit();
-            } catch (SQLException | RuntimeException ex) {
-                rollback(connection, ex);
-                throw ex;
-            }
-        }
+        JdbcTransactions.run(connectionFactory, connection -> {
+            create(connection, expedition);
+            return null;
+        });
     }
-    //сохраняем основные поля похода
+
+    void create(Connection connection, Expedition expedition) throws SQLException {
+        insertExpedition(connection, expedition);
+        insertMembers(connection, expedition);
+    }
+
     private void insertExpedition(Connection connection, Expedition expedition)
             throws SQLException {
         String sql = """
@@ -117,8 +78,8 @@ public final class JdbcExpeditionRepository implements ExpeditionDatabaseReposit
                 title, status, start_date, end_date, approval_status,
                 approved_at, approval_comment,
                 max_daily_distance_m, max_daily_ascent_m, max_load_per_member_grams,
-                invite_token_hash, invite_expires_at, id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                invite_token_hash, invite_expires_at, approved_by_email, id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """;
 
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -142,7 +103,8 @@ public final class JdbcExpeditionRepository implements ExpeditionDatabaseReposit
         statement.setObject(10, expedition.getMaxLoadPerMemberGrams(), Types.BIGINT);
         statement.setString(11, expedition.getInviteTokenHash());
         statement.setString(12, Objects.toString(expedition.getInviteExpiresAt(), null));
-        statement.setString(13, expedition.getId().toString());
+        statement.setString(13, expedition.getApprovedByEmail());
+        statement.setString(14, expedition.getId().toString());
     }
     //сохраняем участников похода с учётом их порядка
     private void insertMembers(Connection connection, Expedition expedition)
@@ -152,13 +114,18 @@ public final class JdbcExpeditionRepository implements ExpeditionDatabaseReposit
                 expedition_id, member_order, display_name, email,
                 role, status, status_changed_at,
                 max_load_grams, max_daily_distance_m, max_daily_ascent_m,
-                personal_load_mode, personal_weight_grams
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                personal_load_mode, personal_weight_grams, account_email
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """;
 
         List<ExpeditionMember> members = expedition.getMembers();
 
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+        var linkedEmails = new HashSet<String>();
+        try (PreparedStatement statement = connection.prepareStatement(sql);
+             PreparedStatement account = connection.prepareStatement("""
+                     INSERT INTO users (email, display_name) VALUES (?, ?)
+                     ON CONFLICT (email) DO NOTHING
+                     """)) {
             for (int i = 0; i < members.size(); i++) {
                 ExpeditionMember member = members.get(i);
 
@@ -176,50 +143,56 @@ public final class JdbcExpeditionRepository implements ExpeditionDatabaseReposit
                         ? null : member.getPersonalLoadMode().name());
                 statement.setObject(12, member.getPersonalWeightGrams(), Types.BIGINT);
 
+                String email = member.getUser().getEmail();
+                String accountEmail = null;
+                if (email != null && !email.isBlank() && linkedEmails.add(email)) {
+                    accountEmail = email;
+                    account.setString(1, email);
+                    account.setString(2, member.getUser().getDisplayName());
+                    account.addBatch();
+                }
+                statement.setString(13, accountEmail);
                 statement.addBatch();
             }
 
+            account.executeBatch();
             statement.executeBatch();
         }
     }
-    //откатываем транзакцию и сохраняем возможную ошибку отката
-    private void rollback(Connection connection, Throwable failure) {
-        try {
-            connection.rollback();
-        } catch (SQLException ex) {
-            failure.addSuppressed(ex);
-        }
-    }
-
-    //находим поход по UUID вместе с его участниками
     @Override
     public Optional<Expedition> findById(UUID id) throws SQLException {
         Objects.requireNonNull(id, "id");
 
+        try (Connection connection = connectionFactory.openConnection()) {
+            return findById(connection, id);
+        }
+    }
+
+    Optional<Expedition> findById(Connection connection, UUID id) throws SQLException {
         String sql = SELECT_EXPEDITIONS + "WHERE e.id = ? ORDER BY m.member_order";
-
-        try (Connection connection = connectionFactory.openConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, id.toString());
-
             try (ResultSet result = statement.executeQuery()) {
                 return readExpeditions(result).stream().findFirst();
             }
         }
     }
 
-    //читаем все походы и их участников
     @Override
     public List<Expedition> findAll() throws SQLException {
-        String sql = SELECT_EXPEDITIONS + "ORDER BY e.id, m.member_order";
+        try (Connection connection = connectionFactory.openConnection()) {
+            return findAll(connection);
+        }
+    }
 
-        try (Connection connection = connectionFactory.openConnection();
-             PreparedStatement statement = connection.prepareStatement(sql);
+    List<Expedition> findAll(Connection connection) throws SQLException {
+        String sql = SELECT_EXPEDITIONS + "ORDER BY e.id, m.member_order";
+        try (PreparedStatement statement = connection.prepareStatement(sql);
              ResultSet result = statement.executeQuery()) {
             return readExpeditions(result);
         }
     }
-    //объединяем строки одного похода и восстанавливаем объекты
+
     private List<Expedition> readExpeditions(ResultSet result) throws SQLException {
         Map<UUID, ExpeditionState> states = new LinkedHashMap<>();
 
@@ -263,7 +236,8 @@ public final class JdbcExpeditionRepository implements ExpeditionDatabaseReposit
                 readNullableLong(result, "max_load_per_member_grams"),
                 result.getString("invite_token_hash"),
                 readNullableInstant(result, "invite_expires_at"),
-                new ArrayList<>()
+                new ArrayList<>(),
+                result.getString("approved_by_email")
         );
     }
     //читаем данные участника и пользователя
@@ -302,26 +276,18 @@ public final class JdbcExpeditionRepository implements ExpeditionDatabaseReposit
     public boolean update(Expedition expedition) throws SQLException {
         Objects.requireNonNull(expedition, "expedition");
 
-        try (Connection connection = connectionFactory.openConnection()) {
-            connection.setAutoCommit(false);
-
-            try {
-                boolean updated = updateExpedition(connection, expedition);
-
-                if (updated) {
-                    deleteMembers(connection, expedition.getId());
-                    insertMembers(connection, expedition);
-                }
-
-                connection.commit();
-                return updated;
-            } catch (SQLException | RuntimeException ex) {
-                rollback(connection, ex);
-                throw ex;
-            }
-        }
+        return JdbcTransactions.run(connectionFactory, connection -> update(connection, expedition));
     }
-    //обновляем основные поля похода по UUID
+
+    boolean update(Connection connection, Expedition expedition) throws SQLException {
+        if (!updateExpedition(connection, expedition)) {
+            return false;
+        }
+        deleteMembers(connection, expedition.getId());
+        insertMembers(connection, expedition);
+        return true;
+    }
+
     private boolean updateExpedition(Connection connection, Expedition expedition)
             throws SQLException {
         String sql = """
@@ -330,7 +296,7 @@ public final class JdbcExpeditionRepository implements ExpeditionDatabaseReposit
                 approval_status = ?, approved_at = ?, approval_comment = ?,
                 max_daily_distance_m = ?, max_daily_ascent_m = ?,
                 max_load_per_member_grams = ?, invite_token_hash = ?,
-                invite_expires_at = ?
+                invite_expires_at = ?, approved_by_email = ?
             WHERE id = ?
             """;
 
@@ -355,10 +321,14 @@ public final class JdbcExpeditionRepository implements ExpeditionDatabaseReposit
     public boolean deleteById(UUID id) throws SQLException {
         Objects.requireNonNull(id, "id");
 
-        String sql = "DELETE FROM expeditions WHERE id = ?";
+        try (Connection connection = connectionFactory.openConnection()) {
+            return deleteById(connection, id);
+        }
+    }
 
-        try (Connection connection = connectionFactory.openConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+    boolean deleteById(Connection connection, UUID id) throws SQLException {
+        String sql = "DELETE FROM expeditions WHERE id = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, id.toString());
             return statement.executeUpdate() > 0;
         }

@@ -11,6 +11,9 @@ import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
 
+/**
+ * Открытие XML файла
+ */
 public final class XmlExpeditionRepository extends AbstractExpeditionFileRepository {
 
     //передаём путь к XML файлу в базовый класс

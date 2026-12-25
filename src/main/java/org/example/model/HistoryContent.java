@@ -1,5 +1,7 @@
 package org.example.model;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import org.example.Constants;
 
 import java.time.Instant;
@@ -9,7 +11,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-// запись о состоянии объекта после операции и результате этой операции
+/**
+ * Объект истории
+  */
+
 public final class HistoryContent {
     private final UUID id;
     private final String className;
@@ -40,14 +45,15 @@ public final class HistoryContent {
     /*
     восстанавливает запись с идентификатором и временем которые были сохранены в хранилище
      */
+    @JsonCreator
     public HistoryContent(
-            UUID id,
-            String className,
-            Instant createdDate,
-            String actor,
-            String methodName,
-            Map<String, Object> object,
-            HistoryStatus status
+            @JsonProperty("id") UUID id,
+            @JsonProperty("className") String className,
+            @JsonProperty("createdDate") Instant createdDate,
+            @JsonProperty("actor") String actor,
+            @JsonProperty("methodName") String methodName,
+            @JsonProperty("object") Map<String, Object> object,
+            @JsonProperty("status") HistoryStatus status
     ) {
         this.id = Objects.requireNonNull(id, "id");
         this.className = Objects.requireNonNull(className, "className");

@@ -1,0 +1,9 @@
+dataDirectory: data-demo
+
+equipmentCategories:
+  - Рюкзаки
+  - Фонари
+
+routeDifficulty:
+  1: Простой
+  2: Сложный

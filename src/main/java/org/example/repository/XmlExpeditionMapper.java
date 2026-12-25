@@ -25,6 +25,9 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Поход как XML
+ */
 final class XmlExpeditionMapper {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -118,6 +121,9 @@ final class XmlExpeditionMapper {
         @Element(required = false)
         @Convert(TextConverter.class)
         public String approvalComment;
+
+        @Element(required = false)
+        public String approvedByEmail;
 
         @Element(required = false)
         public Long maxDailyDistanceM;

@@ -25,11 +25,11 @@ public final class ExpeditionSnapshot {
     private ExpeditionSnapshot() {
     }
 
-    // преобразует текущие данные похода и его участников в карту
+    // преобразует текущие данные похода и его участников в Map
     public static Map<String, Object> toMap(Expedition expedition) {
         return MAPPER.convertValue(expedition, new TypeReference<>() {});
     }
-    //восстанавливаем поход из карты
+    //восстанавливаем поход из Map
     public static Expedition fromMap(Map<String, Object> snapshot) {
         ExpeditionState state = MAPPER.convertValue(snapshot, ExpeditionState.class);
         return new Expedition(state);

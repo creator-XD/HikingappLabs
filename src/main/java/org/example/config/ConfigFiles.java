@@ -8,8 +8,13 @@ import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.Properties;
 
+/**
+ * Выбор внешнего или встроенного файла
+ */
 final class ConfigFiles {
     private ConfigFiles() {
     }
@@ -23,7 +28,11 @@ final class ConfigFiles {
         String externalPath = System.getProperty(configPathProperty);
 
         if (externalPath != null && !externalPath.isBlank()) {
-            return Files.newBufferedReader(Path.of(externalPath), StandardCharsets.UTF_8);
+            try {
+                return Files.newBufferedReader(Path.of(externalPath), StandardCharsets.UTF_8);
+            } catch (InvalidPathException ex) {
+                throw new IOException("Некорректный путь в настройке " + configPathProperty, ex);
+            }
         }
 
         InputStream resource = ConfigFiles.class.getResourceAsStream("/" + defaultResource);
@@ -32,5 +41,15 @@ final class ConfigFiles {
         }
 
         return new InputStreamReader(resource, StandardCharsets.UTF_8);
+    }
+
+    static Properties loadProperties(String configPathProperty, String defaultResource) throws IOException {
+        var properties = new Properties();
+        try (Reader reader = open(configPathProperty, defaultResource)) {
+            properties.load(reader);
+            return properties;
+        } catch (IllegalArgumentException ex) {
+            throw new IOException("Некорректный формат настроек " + defaultResource, ex);
+        }
     }
 }
